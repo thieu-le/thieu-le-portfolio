@@ -275,7 +275,9 @@
   gap: .65rem;
   line-height: 1.2;
   font-weight: 625;
-  overflow-wrap: anywhere;
+  /* Wrap long names between words only; "anywhere" let narrow tables split
+     "Ezreal" into "Ezre/al" on phones. */
+  overflow-wrap: break-word;
 }
 
 .otp-row-link::after { position: absolute; inset: 0; content: ""; }
@@ -503,6 +505,13 @@
   .otp-directory .otp-row-arrow { display: none; }
   .otp-directory .otp-portrait { width: 1.9rem; height: 1.9rem; }
   .otp-directory .otp-row-link { gap: .4rem; }
+
+  /* Matchup table on phones: two-line headers and smaller portraits leave
+     room for full opponent names next to four stat columns. */
+  .otp-matchup-table { font-size: .8rem; }
+  .otp-matchup-table thead th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
+  .otp-matchup-table .otp-portrait { width: 1.5rem; height: 1.5rem; }
+  .otp-matchup-table .otp-row-link { gap: .4rem; }
 }
 
 @media (max-width: 25rem) {

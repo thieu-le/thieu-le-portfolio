@@ -21,4 +21,7 @@ touching it, read:
 - Database migrations are applied by hand. Try the Supabase MCP, and if that's declined,
   ask the user (details in docs/OTP.md). Apply a migration before pushing code that needs it.
 - Checks: `npm run otp:typecheck && npx tsc --noEmit -p . && npx eslint app/otp collector`.
+- UI changes: `npm run test:ui` runs the Playwright mobile regression tests (375, 390, 768px)
+  against a local Supabase/Data Dragon stand-in (`tests/e2e/mock-server.mjs`); CI runs them on PRs.
+  Add a test for each UI bug you fix.
 - Keep docs/OTP.md "Status" and docs/WPA.md current when you change the system.

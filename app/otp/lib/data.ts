@@ -4,7 +4,8 @@
 // Import only from server components: the env vars aren't NEXT_PUBLIC.
 
 const REVALIDATE = 3600;
-const DDRAGON = "https://ddragon.leagueoflegends.com";
+// OTP_DDRAGON_URL points tests at a local stand-in (tests/e2e/mock-server.mjs).
+const DDRAGON = process.env.OTP_DDRAGON_URL || "https://ddragon.leagueoflegends.com";
 
 export type StatRow = { games: number; wins: number };
 /** One row per champion x region x lane. */
