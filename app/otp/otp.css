@@ -516,6 +516,8 @@
 
 @media (max-width: 25rem) {
   .otp-wrap { width: calc(100% - 1.5rem); }
+  .otp-matchup-table :is(th, td) { padding-inline: .3rem; }
+  .otp-matchup-table :is(th, td):first-child { padding-left: .6rem; }
   .otp-directory thead th, .otp-directory td { font-size: .7rem; }
   .otp-directory .otp-sort svg:not(.lucide-arrow-down) { display: none; }
 }

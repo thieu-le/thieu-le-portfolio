@@ -4,6 +4,9 @@ import { expect, type Page, type Locator } from "@playwright/test";
 export async function open(page: Page, path: string) {
   await page.goto(path, { waitUntil: "networkidle" });
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  // Measure with the real web font (Geist), not the system fallback, which is
+  // much wider on Linux CI runners (DejaVu Sans) than anything users see.
+  await page.evaluate(() => document.fonts.ready);
 }
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640;
