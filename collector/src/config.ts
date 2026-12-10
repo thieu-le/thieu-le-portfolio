@@ -99,6 +99,10 @@ export const config = Object.freeze({
   // (otp_rollup_games in Postgres). Rollups keep the newest OTP_KEEP_PATCHES patches.
   rawDays: num('OTP_RAW_DAYS', 14),
   keepPatches: num('OTP_KEEP_PATCHES', 6),
+  // Rollups run in batches of up to OTP_ROLLUP_BATCH games so each call stays under the
+  // API's statement timeout, for at most OTP_ROLLUP_MINUTES per run.
+  rollupBatch: num('OTP_ROLLUP_BATCH', 2000),
+  rollupMinutes: num('OTP_ROLLUP_MINUTES', 10),
 
   // Win probability model (see docs/WPA.md). One training snapshot per match,
   // capped so the table stays small; retrained at most once per WP_RETRAIN_HOURS.
