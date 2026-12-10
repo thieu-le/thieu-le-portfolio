@@ -84,6 +84,8 @@ npm run otp:collect
 | `OTP_FETCH_TIMELINES` | `true` | Timelines give build order, boots and skill order (doubles match calls) |
 | `OTP_RAW_DAYS` | `14` | Per-game rows kept this long, then folded into per-patch rollups |
 | `OTP_KEEP_PATCHES` | `6` | Patches of rolled-up history to keep (about 3 months) |
+| `OTP_ROLLUP_BATCH` | `2000` | Games folded into rollups per database call (halved on a timeout) |
+| `OTP_ROLLUP_MINUTES` | `10` | Time budget per run for rollups; leftovers wait for the next run |
 | `OTP_MAX_RUNTIME_MINUTES` | `50` | Stop starting new work after this long |
 | `OTP_WP_SAMPLE_CAP` | `150000` | Win probability training snapshots kept (newest) |
 | `OTP_WP_MIN_SAMPLES` | `5000` | Snapshots needed before the first model is trained |

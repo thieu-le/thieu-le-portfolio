@@ -47,8 +47,10 @@ Vercel / Next.js 16 App Router (/otp) ◀────────anon key, SELEC
   - `otp_players`: every apex player seen, with classification, mastery and Riot ID.
   - `otp_games`: one row per (match, one-trick) on their main champion, kept 14 days.
 - Rollups: `otp_rollup_*` hold per-patch summaries of older games (newest 6 patches).
-  `otp_rollup_games(cutoff, keep_patches)` moves games older than 14 days into the
-  rollups and deletes them in one transaction.
+  `otp_rollup_games(cutoff, keep_patches, max_games)` moves up to `max_games` of the
+  oldest games past the 14-day cutoff into the rollups and deletes them, in one
+  transaction. The collector calls it in a loop so no call hits the API's statement
+  timeout (one big call broke every run from 2026-11-28 to 2026-12-10).
 - Views (what the site reads) are `otp_champion_stats`, `otp_champion_one_tricks`,
   `otp_build_stats`, `otp_boots_stats`, `otp_rune_stats`, `otp_skill_stats`,
   `otp_player_stats`, `otp_matchup_stats` and `otp_matchup_{build,rune,skill}_stats`.

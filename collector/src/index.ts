@@ -423,6 +423,42 @@ async function runPlatform(platform: Platform, queue: CoverageQueue, items: Item
   await Promise.all([scan, regional]);
 }
 
+/**
+ * Fold games older than the raw window into the per-patch rollups, a batch at a time so
+ * each call stays under the API's statement timeout. A timed-out batch is retried at half
+ * the size. Anything left after the time budget waits for the next run.
+ */
+async function rollUpOldGames(): Promise<void> {
+  const cutoff = daysAgoIso(config.rawDays);
+  const deadline = Date.now() + config.rollupMinutes * 60_000;
+  let batch = config.rollupBatch;
+  let total = 0;
+  let done = false;
+  while (Date.now() < deadline) {
+    let moved: number;
+    try {
+      moved = await rpc<number>('otp_rollup_games', {
+        cutoff,
+        keep_patches: config.keepPatches,
+        max_games: batch,
+      });
+    } catch (err) {
+      // 57014 = statement timeout. Smaller batches finish sooner; give up below 50.
+      if (!String((err as Error)?.message ?? err).includes('57014') || batch <= 50) throw err;
+      batch = Math.floor(batch / 2);
+      log.warn(`Rollup batch timed out, retrying with ${batch} games`);
+      continue;
+    }
+    total += moved;
+    if (moved < batch) {
+      done = true;
+      break;
+    }
+  }
+  log.info(`Rolled up ${total} games older than ${config.rawDays} days`);
+  if (!done) log.warn(`Rollup stopped after ${config.rollupMinutes} min; the rest waits for the next run`);
+}
+
 async function main(): Promise<void> {
   log.info(`Platforms: ${config.platforms.join(', ')}; stopping new work after ${config.maxRuntimeMinutes} min`);
   const items = await loadItemCatalog();
@@ -448,12 +484,7 @@ async function main(): Promise<void> {
     log.error(`Win probability training failed: ${(err as Error).stack ?? err}`);
   }
 
-  // Fold games older than the raw window into the per-patch rollups.
-  const rolled = await rpc<number>('otp_rollup_games', {
-    cutoff: daysAgoIso(config.rawDays),
-    keep_patches: config.keepPatches,
-  });
-  log.info(`Rolled up ${rolled} games older than ${config.rawDays} days`);
+  await rollUpOldGames();
   const pruned = await rpc<number>('otp_prune_wp_samples', { keep: config.wpSampleCap });
   if (pruned) log.info(`Pruned ${pruned} old win probability samples`);
 
