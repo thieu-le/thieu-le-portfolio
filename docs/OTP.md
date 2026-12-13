@@ -173,10 +173,19 @@ timeout. Two consequences:
 
 Coverage also waited on the mastery scan for whole runs, so refresh stored 0 new games.
 
-Fixed by batched rollups, refresh before coverage, a cap on the coverage wait,
-network retries, and chaining after late failures. Postgres won't hand the space back
-to the OS without a `VACUUM FULL`, but autovacuum lets it be reused, so the database
-should stop growing rather than shrink.
+Fixed (`c5fe2c7` and `eab2899`) by:
+
+- rollups in adaptive batches (up to 1,000 games per call, halved after a timeout)
+- refresh before coverage, and a cap on the coverage wait
+- network retries
+- chaining after late failures
+
+Run 49052902040 on 2026-12-13 rolled up 137,175 games in about 2 minutes and the
+chain resumed. A `VACUUM FULL otp_games` then shrank that table from 135 MB to
+30 MB and the database from 266 MB to 161 MB. Rollups are 72 MB for about 3 patches,
+so 6 patches should come to roughly 150–170 MB, leaving the total around 250–300 MB.
+Watch `otp_rollup_runes` (the largest), and run `VACUUM FULL` again after any future
+mass delete. 
 
 ## Status (2026-11-26)
 
