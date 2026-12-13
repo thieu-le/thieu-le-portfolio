@@ -18,7 +18,8 @@ touching it, read:
 - Riot API only; never scrape op.gg or u.gg.
 - Secrets (Supabase service role, Riot key) live only in GitHub Actions secrets. Never
   type them into pages or chat.
-- Database migrations are applied by hand. Try the Supabase MCP, and if that's declined,
-  ask the user (details in docs/OTP.md). Apply a migration before pushing code that needs it.
+- Database changes: apply migrations yourself with the Supabase MCP without asking
+  first (the user's explicit preference). Apply a migration before pushing code that
+  needs it. Every PostgREST call must finish within 8 s (details in docs/OTP.md).
 - Checks: `npm run otp:typecheck && npx tsc --noEmit -p . && npx eslint app/otp collector`.
 - Keep docs/OTP.md "Status" and docs/WPA.md current when you change the system.

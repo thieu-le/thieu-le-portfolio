@@ -20,14 +20,16 @@ lanes also run in parallel because they use different hosts:
    whose top champion is under 30% of their top-10 mastery are ruled out with no match calls.
 
 **Regional host (expensive)**
-3. **Coverage**: classify candidates for the champions with the fewest known one-tricks
-   first (shared across regions), best LP then most games within a champion. **One-trick**
-   means at least 60% of their last 20 solo games (12+ non-remakes) on one champion. A new
-   one-trick gets the last 14 days of games on their main backfilled right away.
+3. **Riot IDs** for display: fetched as soon as a one-trick is found, and at the start of each run for any missing or over a week old.
 4. **Refresh** known one-tricks not checked in 24 hours. Misses are never lost: the next
    check pages through everything since the last one (up to the 14-day raw window).
-5. **Depth**: classify remaining candidates for champions that already have 5 one-tricks.
-6. **Riot IDs** for display: fetched as soon as a one-trick is found, and at the start of each run for any missing or over a week old.
+   It runs before coverage so the site stays current.
+5. **Coverage**: classify candidates for the champions with the fewest known one-tricks
+   first (shared across regions), best LP then most games within a champion. **One-trick**
+   means at least 60% of their last 20 solo games (12+ non-remakes) on one champion. A new
+   one-trick gets the last 14 days of games on their main backfilled right away. It waits
+   for the mastery scan to supply candidates, but no more than 5 minutes with nothing to do.
+6. **Depth**: classify remaining candidates for champions that already have 5 one-tricks.
 7. **Win probability backfill**: once everything above is done, refetch timelines for raw
    games stored without game-state snapshots (see [docs/WPA.md](../docs/WPA.md)).
 
@@ -36,7 +38,8 @@ and at 15:00), and each match adds one training snapshot for the win probability
 model is retrained at most daily at the end of a run; the site uses it for build and lane
 **WPA** (win probability added). Details: [docs/WPA.md](../docs/WPA.md).
 
-Then games older than 14 days are folded into per-patch rollup tables (wins, games, lane
+Then games older than 14 days are folded, in batches of 2,000 (each call must finish within
+Supabase's 8 s API statement timeout), into per-patch rollup tables (wins, games, lane
 results per champion, matchup, build, runes and skill max) and deleted, and rollups older
 than the newest 6 patches are dropped. The pages only show summary numbers, so this keeps
 months of history inside the 500 MB free database.
@@ -85,6 +88,9 @@ npm run otp:collect
 | `OTP_RAW_DAYS` | `14` | Per-game rows kept this long, then folded into per-patch rollups |
 | `OTP_KEEP_PATCHES` | `6` | Patches of rolled-up history to keep (about 3 months) |
 | `OTP_MAX_RUNTIME_MINUTES` | `50` | Stop starting new work after this long |
+| `OTP_ROLLUP_BATCH` | `2000` | Games moved per rollup call |
+| `OTP_ROLLUP_MAX_MINUTES` | `10` | Time a run may spend catching up on a rollup backlog |
+| `OTP_COVERAGE_WAIT_MINUTES` | `5` | How long coverage waits on the mastery scan with nothing to classify |
 | `OTP_WP_SAMPLE_CAP` | `150000` | Win probability training snapshots kept (newest) |
 | `OTP_WP_MIN_SAMPLES` | `5000` | Snapshots needed before the first model is trained |
 | `OTP_WP_RETRAIN_HOURS` | `24` | Minimum gap between model retrains |

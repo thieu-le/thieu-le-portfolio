@@ -269,19 +269,25 @@ async function classifyFrom(
   pick: () => ReturnType<CoverageQueue['nextAny']>,
   items: ItemCatalog,
   waitFor?: Promise<unknown>,
+  maxIdleMinutes = Infinity,
 ): Promise<{ checked: number; found: number }> {
   let scanDone = !waitFor;
   waitFor?.finally(() => (scanDone = true));
   let checked = 0;
   let found = 0;
+  let idleSince: number | null = null;
   while (hasTime()) {
     const next = pick();
     if (!next) {
-      // The mastery scan may still be adding candidates; wait for it.
+      // The mastery scan may still be adding candidates; wait for it, but not
+      // forever: once coverage is nearly complete it rarely finds any.
       if (scanDone) break;
+      idleSince ??= Date.now();
+      if (Date.now() - idleSince > maxIdleMinutes * 60_000) break;
       await sleep(2000);
       continue;
     }
+    idleSince = null;
     checked++;
     const main = await classify(platform, next.puuid, items);
     if (main !== null) {
@@ -407,11 +413,13 @@ async function runPlatform(platform: Platform, queue: CoverageQueue, items: Item
     // anything scheduled after it may never get a turn.
     await fillNames(platform);
 
-    const coverage = await classifyFrom(platform, queue, () => queue.nextUncovered(), items, scan);
-    log.info(`[${platform}] coverage: classified ${coverage.checked}, found ${coverage.found} one-tricks`);
-
+    // Refresh first: new games for known one-tricks keep the site current,
+    // and coverage can otherwise wait on the mastery scan for the whole run.
     const stored = await refreshOneTricks(platform, items);
     log.info(`[${platform}] refreshed known one-tricks, ${stored} new games`);
+
+    const coverage = await classifyFrom(platform, queue, () => queue.nextUncovered(), items, scan, config.coverageWaitMinutes);
+    log.info(`[${platform}] coverage: classified ${coverage.checked}, found ${coverage.found} one-tricks`);
 
     const extra = await classifyFrom(platform, queue, () => queue.nextAny(), items);
     log.info(`[${platform}] depth: classified ${extra.checked}, found ${extra.found} one-tricks`);
@@ -448,11 +456,21 @@ async function main(): Promise<void> {
     log.error(`Win probability training failed: ${(err as Error).stack ?? err}`);
   }
 
-  // Fold games older than the raw window into the per-patch rollups.
-  const rolled = await rpc<number>('otp_rollup_games', {
-    cutoff: daysAgoIso(config.rawDays),
-    keep_patches: config.keepPatches,
-  });
+  // Fold games older than the raw window into the per-patch rollups, in
+  // batches: each call must finish inside PostgREST's 8 s statement timeout.
+  const cutoff = daysAgoIso(config.rawDays);
+  const rollupDeadline = Date.now() + config.rollupMaxMinutes * 60_000;
+  let rolled = 0;
+  for (;;) {
+    const moved = await rpc<number>('otp_rollup_games_batch', { cutoff, batch_size: config.rollupBatch });
+    rolled += moved;
+    if (moved < config.rollupBatch) break;
+    if (Date.now() > rollupDeadline) {
+      log.warn(`Rollup stopped after ${config.rollupMaxMinutes} min; the rest waits for the next run`);
+      break;
+    }
+  }
+  await rpc('otp_prune_rollup_patches', { keep_patches: config.keepPatches });
   log.info(`Rolled up ${rolled} games older than ${config.rawDays} days`);
   const pruned = await rpc<number>('otp_prune_wp_samples', { keep: config.wpSampleCap });
   if (pruned) log.info(`Pruned ${pruned} old win probability samples`);
