@@ -48,7 +48,7 @@ Vercel / Next.js 16 App Router (/otp) ◀────────anon key, SELEC
   - `otp_games`: one row per (match, one-trick) on their main champion, kept 14 days.
 - Rollups: `otp_rollup_*` hold per-patch summaries of older games (newest 6 patches).
   - The collector calls `otp_rollup_games_batch(cutoff, batch_size)` in a loop. Each
-    call moves at most 2,000 of the oldest games past 14 days into the rollups and
+    call moves at most 1,000 of the oldest games (halved after a timeout, grown back after successes) past 14 days into the rollups and
     deletes them. The loop stops when a call moves fewer than the batch size.
   - Then `otp_prune_rollup_patches(keep_patches)` drops patches older than the newest 6.
   - **Every PostgREST call must finish within 8 s** (the `authenticator` role's

@@ -38,7 +38,7 @@ and at 15:00), and each match adds one training snapshot for the win probability
 model is retrained at most daily at the end of a run; the site uses it for build and lane
 **WPA** (win probability added). Details: [docs/WPA.md](../docs/WPA.md).
 
-Then games older than 14 days are folded, in batches of 2,000 (each call must finish within
+Then games older than 14 days are folded, in batches of up to 1,000, halved on timeouts (each call must finish within
 Supabase's 8 s API statement timeout), into per-patch rollup tables (wins, games, lane
 results per champion, matchup, build, runes and skill max) and deleted, and rollups older
 than the newest 6 patches are dropped. The pages only show summary numbers, so this keeps
@@ -88,7 +88,7 @@ npm run otp:collect
 | `OTP_RAW_DAYS` | `14` | Per-game rows kept this long, then folded into per-patch rollups |
 | `OTP_KEEP_PATCHES` | `6` | Patches of rolled-up history to keep (about 3 months) |
 | `OTP_MAX_RUNTIME_MINUTES` | `50` | Stop starting new work after this long |
-| `OTP_ROLLUP_BATCH` | `2000` | Games moved per rollup call |
+| `OTP_ROLLUP_BATCH` | `1000` | Largest batch of games per rollup call (halved after a timeout) |
 | `OTP_ROLLUP_MAX_MINUTES` | `10` | Time a run may spend catching up on a rollup backlog |
 | `OTP_COVERAGE_WAIT_MINUTES` | `5` | How long coverage waits on the mastery scan with nothing to classify |
 | `OTP_WP_SAMPLE_CAP` | `150000` | Win probability training snapshots kept (newest) |

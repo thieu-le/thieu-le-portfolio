@@ -458,18 +458,27 @@ async function main(): Promise<void> {
 
   // Fold games older than the raw window into the per-patch rollups, in
   // batches: each call must finish inside PostgREST's 8 s statement timeout.
+  // A batch that times out rolls back, so halve the size and try again; grow
+  // back after successes. A big backlog drains over several runs if needed.
   const cutoff = daysAgoIso(config.rawDays);
   const rollupDeadline = Date.now() + config.rollupMaxMinutes * 60_000;
   let rolled = 0;
-  for (;;) {
-    const moved = await rpc<number>('otp_rollup_games_batch', { cutoff, batch_size: config.rollupBatch });
-    rolled += moved;
-    if (moved < config.rollupBatch) break;
-    if (Date.now() > rollupDeadline) {
-      log.warn(`Rollup stopped after ${config.rollupMaxMinutes} min; the rest waits for the next run`);
-      break;
+  let batch = config.rollupBatch;
+  while (Date.now() < rollupDeadline) {
+    let moved: number;
+    try {
+      moved = await rpc<number>('otp_rollup_games_batch', { cutoff, batch_size: batch });
+    } catch (err) {
+      if (!String((err as Error).message).includes('57014') || batch <= 100) throw err;
+      batch = Math.max(100, Math.floor(batch / 2));
+      log.warn(`Rollup batch timed out; retrying with ${batch} games`);
+      continue;
     }
+    rolled += moved;
+    if (moved < batch) break;
+    batch = Math.min(config.rollupBatch, Math.ceil(batch * 1.25));
   }
+  if (Date.now() >= rollupDeadline) log.warn(`Rollup stopped after ${config.rollupMaxMinutes} min; the rest waits for the next run`);
   await rpc('otp_prune_rollup_patches', { keep_patches: config.keepPatches });
   log.info(`Rolled up ${rolled} games older than ${config.rawDays} days`);
   const pruned = await rpc<number>('otp_prune_wp_samples', { keep: config.wpSampleCap });
