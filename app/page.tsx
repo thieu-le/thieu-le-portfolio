@@ -8,7 +8,7 @@ import { Footer } from "./components/Footer";
 
 export default function Home() {
   return (
-    <div className="size-full">
+    <div className="size-full overflow-x-clip">
       <Navigation />
       <Hero />
       <About />
