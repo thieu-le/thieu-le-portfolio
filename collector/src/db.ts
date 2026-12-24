@@ -61,6 +61,11 @@ export async function update(table: string, filter: Record<string, string>, patc
   await check(res, `update ${table}`);
 }
 
+/** True for a statement cancelled by the 8 s API statement timeout. */
+export function isTimeout(err: unknown): boolean {
+  return String((err as Error)?.message).includes('57014');
+}
+
 /** Select rows with a raw PostgREST query string, e.g. 'select=puuid&platform=eq.na1'. Pages through results. */
 export async function select<T>(table: string, query: string): Promise<T[]> {
   const out: T[] = [];
