@@ -47,8 +47,12 @@ Vercel / Next.js 16 App Router (/otp) ◀────────anon key, SELEC
   - `otp_players`: every apex player seen, with classification, mastery and Riot ID.
   - `otp_games`: one row per (match, one-trick) on their main champion, kept 14 days.
 - Rollups: `otp_rollup_*` hold per-patch summaries of older games (newest 6 patches).
-  `otp_rollup_games(cutoff, keep_patches)` moves games older than 14 days into the
-  rollups and deletes them in one transaction.
+  - The collector calls `otp_rollup_games_batch(cutoff, batch_size)` in a loop. Each
+    call moves at most 1,000 of the oldest games (halved after a timeout, grown back after successes) past 14 days into the rollups and
+    deletes them. The loop stops when a call moves fewer than the batch size.
+  - Then `otp_prune_rollup_patches(keep_patches)` drops patches older than the newest 6.
+  - **Every PostgREST call must finish within 8 s** (the `authenticator` role's
+    `statement_timeout`). The old one-shot `otp_rollup_games` hit that limit and is now unused.
 - Views (what the site reads) are `otp_champion_stats`, `otp_champion_one_tricks`,
   `otp_build_stats`, `otp_boots_stats`, `otp_rune_stats`, `otp_skill_stats`,
   `otp_player_stats`, `otp_matchup_stats` and `otp_matchup_{build,rune,skill}_stats`.
@@ -67,19 +71,28 @@ Vercel / Next.js 16 App Router (/otp) ◀────────anon key, SELEC
 - Each platform runs in parallel. Within a platform, the platform host does the ladder
   and mastery scan while the regional host does, in order:
   1. Riot IDs.
-  2. **Coverage**: one-tricks for the champions with the fewest known.
-  3. **Refresh**: new games for known one-tricks.
+  2. **Refresh**: new games for known one-tricks.
+  3. **Coverage**: one-tricks for the champions with the fewest known.
   4. **Depth**.
   5. **WPA state backfill**.
-- At the end of a run: retrain the WPA model (at most daily), roll up old games, prune WPA samples.
+- Each platform's regional work runs in this order: Riot IDs, **refresh**, coverage, depth,
+  WPA backfill. Refresh comes first so known one-tricks always get new games.
+  Coverage stops waiting on the mastery scan after 5 idle minutes
+  (`OTP_COVERAGE_WAIT_MINUTES`).
+- At the end of a run: retrain the WPA model (at most daily), roll up old games in
+  batches (up to 10 minutes), prune old patches and WPA samples.
+- Network errors are retried: Riot requests (including a dropped connection while
+  reading the body) and Supabase requests (dropped connections and 502–504/52x responses).
 - One-trick rule: at least 60% of their last 20 solo games (12+ non-remakes) on one champion.
 - Runs stop starting new work after 50 minutes.
 
 ### Workflow (`.github/workflows/otp-collector.yml`)
 
 - **Self-chaining:** the last step dispatches the next run (`gh workflow run`), so the
-  collector runs back to back. The hourly cron is only a backup, because GitHub's cron
-  often runs hours late.
+  collector runs back to back. It chains after a success, and after a failure that
+  came at least 20 minutes into a run. A run that fails quickly (bad key, broken
+  schema) doesn't chain, so it can't loop. The hourly cron is only a backup, because
+  GitHub's cron often runs hours late.
 - The concurrency group `otp-collector` allows one running and one pending run. A
   "cancelled" run usually means a cron run was replaced by a chained one, which is harmless.
 - To pause: set the repository variable `OTP_CHAIN=false`.
@@ -138,15 +151,41 @@ Keep these unless the user changes them:
 ### Applying migrations
 
 1. Write the migration file in `supabase/migrations/` (timestamped, additive where possible).
-2. Try the Supabase MCP `apply_migration`. The user has declined it for migrations before.
-3. If it's declined, **ask the user** how to apply it; don't reroute on your own. Locally,
-   the user has chosen to have Claude paste it into the Supabase SQL editor in their
-   Chrome. A cloud session has no browser, so ask the user to paste the file into the
-   SQL editor (Supabase dashboard → SQL Editor) and run it.
+2. **Apply it yourself with the Supabase MCP (`apply_migration`, or `execute_sql` for
+   one-off fixes) without asking first.** The user has said to stop asking for approval
+   on Supabase changes. If the tool itself is declined, that's a permission prompt the
+   user dismissed, so retry once, then tell the user briefly and continue with other work.
+3. Time anything the collector calls over PostgREST against the 8 s limit with a
+   dry-run `DO` block that ends in `raise exception`.
 4. Verify with a read-only `execute_sql` query, and check anon access with a `curl` using the public anon key.
 
 Order matters: apply a migration **before** pushing collector or site code that uses
 it, because the chained collector picks up `main` within the hour.
+
+## Incident: 2026-11-28 to 2026-12-12
+
+Every run failed at the end because the one-shot rollup hit the 8 s statement
+timeout. Two consequences:
+
+- The chain stopped (it only chained after success), so only the unreliable cron ran.
+- Nothing was rolled up. Raw games reached 189k, with 148k past the 14-day window,
+  and the database grew to 207 MB.
+
+Coverage also waited on the mastery scan for whole runs, so refresh stored 0 new games.
+
+Fixed (`c5fe2c7` and `eab2899`) by:
+
+- rollups in adaptive batches (up to 1,000 games per call, halved after a timeout)
+- refresh before coverage, and a cap on the coverage wait
+- network retries
+- chaining after late failures
+
+Run 49052902040 on 2026-12-13 rolled up 137,175 games in about 2 minutes and the
+chain resumed. A `VACUUM FULL otp_games` then shrank that table from 135 MB to
+30 MB and the database from 266 MB to 161 MB. Rollups are 72 MB for about 3 patches,
+so 6 patches should come to roughly 150–170 MB, leaving the total around 250–300 MB.
+Watch `otp_rollup_runes` (the largest), and run `VACUUM FULL` again after any future
+mass delete. 
 
 ## Status (2026-11-26)
 

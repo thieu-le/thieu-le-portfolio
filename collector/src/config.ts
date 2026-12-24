@@ -96,9 +96,15 @@ export const config = Object.freeze({
 
   fetchTimelines: optional('OTP_FETCH_TIMELINES', 'true') === 'true',
   // Per-game rows are kept this long, then folded into per-patch rollup tables
-  // (otp_rollup_games in Postgres). Rollups keep the newest OTP_KEEP_PATCHES patches.
+  // (otp_rollup_games_batch in Postgres). Rollups keep the newest OTP_KEEP_PATCHES patches.
   rawDays: num('OTP_RAW_DAYS', 14),
   keepPatches: num('OTP_KEEP_PATCHES', 6),
+  // Largest batch of games per rollup call (halved on timeouts; each call must
+  // finish in 8 s), and how long a run may spend catching up on a backlog.
+  rollupBatch: num('OTP_ROLLUP_BATCH', 1000),
+  rollupMaxMinutes: num('OTP_ROLLUP_MAX_MINUTES', 10),
+  // How long coverage waits on the mastery scan with nothing to classify.
+  coverageWaitMinutes: num('OTP_COVERAGE_WAIT_MINUTES', 5),
 
   // Win probability model (see docs/WPA.md). One training snapshot per match,
   // capped so the table stays small; retrained at most once per WP_RETRAIN_HOURS.

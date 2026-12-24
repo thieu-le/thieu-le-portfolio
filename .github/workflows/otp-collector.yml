@@ -34,6 +34,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Note start time
+        run: echo "COLLECT_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Run collector
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY || secrets.RIOT_ID }}
@@ -44,11 +46,20 @@ jobs:
           OTP_MAX_RUNTIME_MINUTES: ${{ inputs.max_runtime_minutes || '50' }}
         run: node collector/src/index.ts
       # Runs started with the built-in token via workflow_dispatch do trigger
-      # workflows. Only after a successful run, so a broken key or schema can't
-      # loop; the hourly schedule picks things back up after a failure. The
+      # workflows. Chain after a success, or after a failure that came late in a
+      # long run (e.g. one bad request at the end), so one error doesn't stop
+      # collection for days. A run that fails fast (bad key, broken schema) does
+      # not chain, so it can't loop; the hourly schedule retries it instead. The
       # concurrency group keeps at most one run going and one waiting.
       - name: Start next run
-        if: success() && vars.OTP_CHAIN != 'false' && github.ref_name == 'main'
+        if: ${{ !cancelled() && vars.OTP_CHAIN != 'false' && github.ref_name == 'main' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run otp-collector.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          elapsed=$(( $(date +%s) - ${COLLECT_STARTED:-$(date +%s)} ))
+          if [ "$JOB_STATUS" != "success" ] && [ "$elapsed" -lt 1200 ]; then
+            echo "Failed after ${elapsed}s; not chaining. The hourly schedule will retry."
+            exit 0
+          fi
+          gh workflow run otp-collector.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

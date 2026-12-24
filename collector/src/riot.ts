@@ -46,7 +46,17 @@ async function riotGet<T>(host: Platform | Regional, path: string, params?: Reco
       continue;
     }
 
-    if (res.ok) return (await res.json()) as T;
+    if (res.ok) {
+      try {
+        return (await res.json()) as T;
+      } catch (err) {
+        // The connection can drop mid-body ("TypeError: terminated").
+        if (attempt >= 4) throw err;
+        log.warn(`${host} body read failed (${(err as Error).message}), retry ${attempt}`);
+        await sleep(1000 * attempt);
+        continue;
+      }
+    }
     if (res.status === 404) throw new RiotNotFound(`404 ${url.pathname}`);
 
     if (res.status === 429 && attempt < 6) {
