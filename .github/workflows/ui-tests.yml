@@ -40,3 +40,24 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  # Vercel previews build without the production secrets, so the build must
+  # pass with none set.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build without secrets
+        env:
+          SUPABASE_URL: http://127.0.0.1:4010
+          OTP_DDRAGON_URL: http://127.0.0.1:4010/dd
+        run: |
+          node tests/e2e/mock-server.mjs &
+          sleep 2
+          npm run build

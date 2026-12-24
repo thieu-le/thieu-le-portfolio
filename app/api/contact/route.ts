@@ -1,8 +1,6 @@
 import { Resend } from "resend";
 import { NextRequest, NextResponse } from "next/server";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
-
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -47,7 +45,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Send email using Resend
+    // Send email using Resend. Created here, not at module load: the constructor
+    // throws without a key, which failed every build where the key isn't set
+    // (Vercel previews).
+    const resend = new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({
       from: "Portfolio Contact Form <onboarding@resend.dev>", // Update this with your verified domain
       to: [process.env.CONTACT_EMAIL],
