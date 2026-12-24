@@ -55,7 +55,7 @@ export function Navigation() {
   return (
     <motion.nav
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled ? "bg-background/90 backdrop-blur-md shadow-md border-b border-border" : "bg-transparent"
+        isScrolled || isMobileMenuOpen ? "bg-background/90 backdrop-blur-md shadow-md border-b border-border" : "bg-transparent"
       }`}
       initial={{ y: -100 }}
       animate={{ y: 0 }}
@@ -93,34 +93,38 @@ export function Navigation() {
             className="md:hidden text-foreground"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             aria-label="Toggle menu"
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-menu"
           >
             {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
           </button>
         </div>
 
-        {/* Mobile Navigation */}
-        <motion.div
-          initial={false}
-          animate={{
-            height: isMobileMenuOpen ? "auto" : 0,
-            opacity: isMobileMenuOpen ? 1 : 0
-          }}
-          transition={{ duration: 0.3 }}
-          className="md:hidden overflow-hidden"
+        {/* Mobile Navigation. Animated with CSS grid rows, not framer-motion's
+            height: "auto": measuring "auto" resets the window scroll, which
+            cancelled the smooth scroll a menu tap starts. */}
+        <div
+          id="mobile-menu"
+          className={`md:hidden grid transition-[grid-template-rows,opacity] duration-300 ${
+            isMobileMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+          inert={!isMobileMenuOpen}
         >
-          <div className="flex flex-col gap-4 pt-4">
-            {navItems.map((item, index) => (
-              <a
-                key={index}
-                href={item.href}
-                className="text-foreground hover:text-red-500 transition-colors py-2 cursor-pointer"
-                onClick={(e) => handleNavClick(e, item.href)}
-              >
-                {item.name}
-              </a>
-            ))}
+          <div className="overflow-hidden">
+            <div className="flex flex-col gap-4 pt-4">
+              {navItems.map((item, index) => (
+                <a
+                  key={index}
+                  href={item.href}
+                  className="text-foreground hover:text-red-500 transition-colors py-2 cursor-pointer"
+                  onClick={(e) => handleNavClick(e, item.href)}
+                >
+                  {item.name}
+                </a>
+              ))}
+            </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     </motion.nav>
   );
