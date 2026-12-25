@@ -548,7 +548,11 @@
 .otp-spike-table td:last-child { white-space: normal; }
 .otp-spike-table th > span > div { flex-wrap: nowrap; }
 @media (max-width: 40rem) {
-  .otp-spike-table :is(th, td) { padding-inline: .5rem; }
+  .otp-spike-table :is(th, td) { padding-inline: .3rem; }
+  .otp-spike-table :is(th, td):first-child { padding-left: .6rem; }
+  .otp-spike-table :is(th, td):last-child, .otp-spike-table td:nth-last-child(2) { padding-right: .6rem; }
+  .otp-spike-table { font-size: .8rem; }
+  .otp-spike-table th > span > div > span > svg { display: none; }
   .otp-spike-table th .otp-item { width: 1.25rem; height: 1.25rem; }
   .otp-spike-tick { font-size: 20px; }
   .otp-spike-dot { r: 8px; stroke-width: 3; }
