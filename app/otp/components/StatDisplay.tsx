@@ -23,9 +23,11 @@ export function Wpa({ value, small, title }: { value: number | null; small?: boo
   if (value === null) return <span className="otp-rate" data-tone="muted">—</span>;
 
   const tone = value >= 1 ? "up" : value <= -1 ? "down" : undefined;
+  // Round first, so -0.04 shows as "0.0%" and not "-0.0%".
+  const shown = Math.round(value * 10) / 10 || 0;
   return (
     <span className="otp-rate" data-tone={tone} title={title}>
-      {value > 0 ? "+" : ""}{value.toFixed(1)}%{small && <span title="Small sample">*</span>}
+      {shown > 0 ? "+" : ""}{shown.toFixed(1)}%{small && <span title="Small sample">*</span>}
     </span>
   );
 }

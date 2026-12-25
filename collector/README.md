@@ -33,8 +33,8 @@ lanes also run in parallel because they use different hosts:
 7. **Win probability backfill**: once everything above is done, refetch timelines for raw
    games stored without game-state snapshots (see [docs/WPA.md](../docs/WPA.md)).
 
-Every stored game also gets two game-state snapshots (when the first core item was finished,
-and at 15:00), and each match adds one training snapshot for the win probability model. The
+Every stored game also gets game-state snapshots (when the first core item was finished,
+at 15:00, and at each of the first three finished items for power spikes), and each match adds one training snapshot for the win probability model. The
 model is retrained at most daily at the end of a run; the site uses it for build and lane
 **WPA** (win probability added). Details: [docs/WPA.md](../docs/WPA.md).
 

@@ -35,6 +35,14 @@ export type GameRow = {
   /** Win probability states (winprob.ts): when the first core item is finished, and at 15:00. */
   state_core: number[] | null;
   state_15: number[] | null;
+  /**
+   * Item power spikes (docs/WPA.md): the first 1-3 finished items, in order,
+   * the second each was finished, and the game state at each, 11 numbers per
+   * item, flattened. Null without a timeline.
+   */
+  spike_items: number[] | null;
+  spike_times: number[] | null;
+  spike_states: number[] | null;
 };
 
 /** "15.23.712.3456" -> "15.23" */
@@ -70,6 +78,9 @@ type TimelineDerived = {
   xp_diff_15: number | null;
   /** When the first core item was bought, in ms from game start. */
   core_at_ms: number | null;
+  /** The first 1-3 finished items (the core build's prefix) and when each was bought, in ms. */
+  spike_items: number[];
+  spike_at_ms: number[];
 };
 
 /** Player minus lane opponent at `minute`, or nulls when either frame is missing. */
@@ -111,10 +122,10 @@ export function fromTimeline(
   }
 
   const core: number[] = [];
-  let coreAt: number | null = null;
+  const coreAt: number[] = [];
   purchases.forEach((id, i) => {
     if (core.length === 3 || !items.isCompleted(id) || items.isBoots(id) || core.includes(id)) return;
-    if (!core.length) coreAt = purchasedAt[i];
+    coreAt.push(purchasedAt[i]);
     core.push(id);
   });
 
@@ -129,7 +140,9 @@ export function fromTimeline(
     xp_diff_10: at10.xp,
     gold_diff_15: at15.gold,
     xp_diff_15: at15.xp,
-    core_at_ms: core.length === 3 ? coreAt : null,
+    core_at_ms: core.length === 3 ? coreAt[0] : null,
+    spike_items: core,
+    spike_at_ms: coreAt,
   };
 }
 
@@ -154,8 +167,10 @@ export function toGameRow(
   p: MatchParticipant,
   platform: string,
   derived: TimelineDerived | null,
-  states: { core: number[] | null; at15: number[] | null } = { core: null, at15: null },
+  states: { core: number[] | null; at15: number[] | null; spikes?: number[][] | null } = { core: null, at15: null },
 ): GameRow {
+  // Items with a state only: states stop at the first moment without a frame.
+  const n = derived && states.spikes ? states.spikes.length : null;
   const [primary, sub] = p.perks.styles;
   return {
     match_id: match.metadata.matchId,
@@ -188,5 +203,8 @@ export function toGameRow(
     summoner_spells: [p.summoner1Id, p.summoner2Id],
     state_core: states.core,
     state_15: states.at15,
+    spike_items: n === null ? null : (derived?.spike_items ?? []).slice(0, n),
+    spike_times: n === null ? null : (derived?.spike_at_ms ?? []).slice(0, n).map((ms) => Math.round(ms / 1000)),
+    spike_states: n === null ? null : (states.spikes ?? []).flat(),
   };
 }

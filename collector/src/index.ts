@@ -22,9 +22,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config, type Platform } from './config.ts';
 import { CoverageQueue } from './coverage.ts';
-import { isTimeout, rpc, select, update, upsert } from './db.ts';
+import { hasColumn, isTimeout, rpc, select, update, upsert } from './db.ts';
 import { pruneRollups } from './prune.ts';
-import { teamsOf, teamState, trainingSample, type Sample } from './winprob.ts';
+import { spikeStates, teamsOf, teamState, trainingSample, type Sample } from './winprob.ts';
 import { trainWinModel } from './train.ts';
 import { loadItemCatalog, type ItemCatalog } from './dataDragon.ts';
 import { findLaneOpponent, findParticipant, fromTimeline, isRemake, toGameRow, type GameRow } from './extract.ts';
@@ -87,6 +87,23 @@ async function flushSamples(): Promise<void> {
   await upsert('otp_wp_samples', rows, 'match_id', true);
 }
 
+// Item power spike columns come with migration 20261224000000_otp_item_spikes.sql.
+// Until it is applied, games are stored without them, so code and migration can
+// ship in either order. Checked once at the start of each run.
+let spikesReady = false;
+
+async function saveGames(rows: GameRow[]): Promise<void> {
+  await upsert('otp_games', spikesReady ? rows : rows.map(withoutSpikes));
+}
+
+function withoutSpikes(row: GameRow): Partial<GameRow> {
+  const copy: Partial<GameRow> = { ...row };
+  delete copy.spike_items;
+  delete copy.spike_times;
+  delete copy.spike_states;
+  return copy;
+}
+
 /** Timeline-derived fields for one player, plus the match's training snapshot. */
 function fromMatchTimeline(match: Match, p: MatchParticipant, timeline: Timeline, items: ItemCatalog) {
   const opponent = findLaneOpponent(match, p);
@@ -95,6 +112,7 @@ function fromMatchTimeline(match: Match, p: MatchParticipant, timeline: Timeline
   const states = {
     core: derived.core_at_ms !== null ? teamState(timeline, teams, derived.core_at_ms, p.teamId) : null,
     at15: timeline.info.frames.length > 15 ? teamState(timeline, teams, 15 * 60_000, p.teamId) : null,
+    spikes: spikeStates(timeline, teams, derived.spike_at_ms, p.teamId),
   };
   const sample = trainingSample(match, timeline);
   if (sample) samples.set(sample.match_id, sample);
@@ -139,11 +157,11 @@ async function storeMainGames(
     // Write in chunks so a run cut short keeps what it paid for.
     if (rows.length >= 25) {
       stored += rows.length;
-      await upsert('otp_games', rows.splice(0));
+      await saveGames(rows.splice(0));
       await flushSamples();
     }
   }
-  await upsert('otp_games', rows);
+  await saveGames(rows);
   await flushSamples();
   return stored + rows.length;
 }
@@ -378,10 +396,16 @@ async function backfillStates(platform: Platform, items: ItemCatalog): Promise<n
     }
     for (const puuid of puuids) {
       const p = match && findParticipant(match, puuid);
-      const patch = match && p && timeline ? fromMatchTimeline(match, p, timeline, items).states : { core: null, at15: [] };
+      const got = match && p && timeline ? fromMatchTimeline(match, p, timeline, items) : null;
+      const row = got && match && p ? toGameRow(match, p, platform, got.derived, got.states) : null;
       await update('otp_games', { match_id: `eq.${matchId}`, puuid: `eq.${puuid}` }, {
-        state_core: patch.core,
-        state_15: patch.at15 ?? [],
+        state_core: row?.state_core ?? null,
+        state_15: row?.state_15 ?? [],
+        ...(spikesReady && {
+          spike_items: row?.spike_items ?? null,
+          spike_times: row?.spike_times ?? null,
+          spike_states: row?.spike_states ?? null,
+        }),
       });
       filled++;
     }
@@ -436,6 +460,8 @@ async function main(): Promise<void> {
   log.info(`Platforms: ${config.platforms.join(', ')}; stopping new work after ${config.maxRuntimeMinutes} min`);
   const items = await loadItemCatalog();
   log.info(`Data Dragon ${items.version}`);
+  spikesReady = await hasColumn('otp_games', 'spike_items');
+  if (!spikesReady) log.warn('No otp_games.spike_items column: apply 20261224000000_otp_item_spikes.sql to collect power spikes');
 
   // One-trick counts per champion, shared by every region's queue.
   const counts = new Map<number, number>();
@@ -481,7 +507,7 @@ async function main(): Promise<void> {
   }
   if (Date.now() >= rollupDeadline) log.warn(`Rollup stopped after ${config.rollupMaxMinutes} min; the rest waits for the next run`);
   log.info(`Rolled up ${rolled} games older than ${config.rawDays} days`);
-  await pruneRollups(Date.now() + config.rollupMaxMinutes * 60_000);
+  await pruneRollups(Date.now() + config.rollupMaxMinutes * 60_000, spikesReady ? ['otp_rollup_spikes'] : []);
   const pruned = await rpc<number>('otp_prune_wp_samples', { keep: config.wpSampleCap });
   if (pruned) log.info(`Pruned ${pruned} old win probability samples`);
 

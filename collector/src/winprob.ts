@@ -80,6 +80,17 @@ export function teamState(timeline: Timeline, teams: Map<number, number>, atMs: 
   return s;
 }
 
+/** The game state at each finished item, up to the first moment without one. */
+export function spikeStates(timeline: Timeline, teams: Map<number, number>, atMs: number[], teamId: number): State[] {
+  const out: State[] = [];
+  for (const ms of atMs) {
+    const state = teamState(timeline, teams, ms, teamId);
+    if (!state) break;
+    out.push(state);
+  }
+  return out;
+}
+
 /** Stable 32-bit hash, so a match always yields the same snapshot and split. */
 export function hash(text: string): number {
   let h = 2166136261;

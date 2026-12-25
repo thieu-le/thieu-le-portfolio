@@ -169,6 +169,19 @@ const VIEWS = {
   otp_matchup_build_stats: (f) => VIEWS.otp_build_stats(f).slice(0, 4),
   otp_matchup_rune_stats: (f) => VIEWS.otp_rune_stats(f).slice(1),
   otp_matchup_skill_stats: (f) => VIEWS.otp_skill_stats(f).slice(0, 2),
+  // Every prefix of the builds above: path = the first 1, 2 or 3 items.
+  otp_spike_stats: (f) => perChampion(f.champion_id, f.platform, f.position, (r, platform) => {
+    const paths = new Map(BUILDS.flatMap((b) => [1, 2, 3].map((k) => [b.slice(0, k).join("-"), b.slice(0, k)])));
+    return [...paths.values()].map((path) => {
+      const k = path.length;
+      const s = sr(r, 30 + Math.floor((600 / k) * r()));
+      const wp_games = s.games;
+      return {
+        platform, path, ...s, wp_games, wp_sum: wp_games * (0.47 + r() * 0.08), dw_sum: wp_games * (r() - 0.5) * 0.12,
+        sec_sum: s.games * (660 + 420 * (k - 1)), dur_sum: s.games * (1500 + 180 * k),
+      };
+    });
+  }),
   otp_wp_model: () => [{ trained_at: "2026-11-27T00:00:00Z", samples: 48210, accuracy: 0.741, ece: 0.012 }],
 };
 

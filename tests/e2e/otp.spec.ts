@@ -62,6 +62,19 @@ test.describe("One-Trick Stats champion page", () => {
     await expect(panel).toBeInViewport({ ratio: 0.1 });
   });
 
+  test("power spikes show a curve and a readable table", async ({ page }) => {
+    await open(page, "/otp/ahri");
+    const section = page.locator("section", { has: page.locator("#power-spikes") });
+    await expect(section.getByRole("img", { name: /win chance along each build/i })).toBeVisible();
+    await expect(section.locator(".otp-spike-legend > span")).toHaveCount(4);
+    await expect(section.getByRole("row", { name: /all builds/i })).toBeVisible();
+    // All three item windows are visible without a sideways scroll.
+    await expectFitsWithoutScroll(section.locator(".overflow-x-auto"));
+    await expect(section.getByRole("columnheader", { name: "3+ items" })).toBeVisible();
+    await expect(section.getByText("-0.0%")).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  });
+
   test("matchup stats sit in even rows", async ({ page }) => {
     await open(page, "/otp/nunu?vs=kogmaw");
     const metrics = page.locator("#matchup-detail .otp-metric");
@@ -82,7 +95,7 @@ test.describe("One-Trick Stats champion page", () => {
 
   test("players table shows games and win rate without scrolling sideways", async ({ page }) => {
     await open(page, "/otp/nunu");
-    const scroller = page.locator(".otp-card").filter({ hasText: "one-tricks" }).locator(".overflow-x-auto");
+    const scroller = page.locator(".overflow-x-auto", { has: page.getByRole("columnheader", { name: "Player" }) });
     await expect(scroller).toBeVisible();
     await expectFitsWithoutScroll(scroller);
     const winRate = await scroller.getByRole("columnheader", { name: "Win rate" }).boundingBox();

@@ -37,8 +37,11 @@ export function stalePatches(known: Iterable<string>, keep: number): string[] {
   return [...new Set(known)].sort(newestFirst).slice(keep);
 }
 
-/** Returns how many champions were pruned. Stops at `deadline`; the next run continues. */
-export async function pruneRollups(deadline: number): Promise<number> {
+/**
+ * Returns how many champions were pruned. Stops at `deadline`; the next run continues.
+ * `extraTables` are rollup tables that may not exist yet.
+ */
+export async function pruneRollups(deadline: number, extraTables: string[] = []): Promise<number> {
   const rolled = await select<Patched & { champion_id: number }>(
     WORKLIST,
     'select=champion_id,patch&order=champion_id,platform,position,patch',
@@ -50,13 +53,14 @@ export async function pruneRollups(deadline: number): Promise<number> {
 
   const champions = [...new Set(rolled.filter((r) => stale.has(r.patch)).map((r) => r.champion_id))];
   const patch = `in.(${[...stale].map((p) => `"${p}"`).join(',')})`;
+  const tables = [...DETAIL_TABLES, ...extraTables];
   let size = 10;
   let done = 0;
   while (done < champions.length && Date.now() < deadline) {
     const some = champions.slice(done, done + size);
     const filter = { champion_id: `in.(${some.join(',')})`, patch };
     try {
-      const deletes = await Promise.allSettled(DETAIL_TABLES.map((table) => remove(table, filter)));
+      const deletes = await Promise.allSettled(tables.map((table) => remove(table, filter)));
       const failed = deletes.find((d) => d.status === 'rejected');
       if (failed) throw failed.reason;
       await remove(WORKLIST, filter);

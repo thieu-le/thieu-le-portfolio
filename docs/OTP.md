@@ -13,6 +13,7 @@ built **only from Masters+ one-tricks** on **NA, EUW and KR**:
 - Champion page (`/otp/[champion]`):
   - The most-played setup: skill max order, 3-item core build, boots and runes, with alternatives.
   - **Lane matchups**, sortable by most played, hardest or easiest.
+  - **Power spikes**: WPA per finished item along the top builds, with a curve.
   - Per-opponent detail (`?vs=zed`) with that matchup's build, runes and skill order.
 - Filters live in the URL: `?region=na,euw&lane=top&vs=zed`. Leaving out `region` means all regions.
   The default lane is the champion's most-played lane.
@@ -209,9 +210,15 @@ mass delete.
     depth finish in a run, so it starts once collection has caught up. That's intended
     (the user asked for "backfill when we catch up").
 
+- **Item power spikes** (WPA per finished item, see [WPA.md](WPA.md)): needs the
+  migration `20261224000000_otp_item_spikes.sql`. The order doesn't matter: until it's
+  applied, the collector logs a warning and skips the `spike_*` columns, and the page
+  hides the section. Only games collected after both ship get spike data (the backfill
+  step rarely gets time).
+
 ## Ideas not yet done
 
-- Per-item WPA (each core slot from its own purchase moment), and grouping by "bought
-  ahead, even or behind" (see [WPA.md](WPA.md)).
+- Item spikes: rank the options per slot and group by "bought ahead, even or behind"
+  (see [WPA.md](WPA.md)).
 - A reliability diagram for the model on the page.
 - A production Riot key, so the collector can make many more requests.

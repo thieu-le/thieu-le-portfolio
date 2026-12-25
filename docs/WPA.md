@@ -37,6 +37,8 @@ current one. We show ΔW̄ next to win rate and let the reader decide.
 | Win chance at purchase | Tooltip on build WPA | `Σw(x_core) / games` | Over 53% "usually bought ahead", under 47% "usually bought behind" |
 | Lane WPA | Matchup table, matchup detail | `Σw(x_15) / games − 0.5` | How far the laning phase moved the game. Hardest and easiest sort by it (shrunk toward 0 with 10 phantom even games) |
 
+| Item spike WPA | Power spikes section | `Σdw_k / games` per build-so-far | See "Item power spikes" below |
+
 All are shown in percentage points. Small samples (under 20 games with a state)
 are marked `*`.
 
@@ -97,6 +99,40 @@ train, and it is judged by the same ECE measure.
   per-patch rollups using the model current at that moment. Rolled-up WPA sums are
   never recomputed.
 
+## Item power spikes
+
+Build WPA treats the 3-item path as one action. Power spikes split it by item, to
+show when a champion gets strong and when it falls off.
+
+- **Data.** For each game, the first 1-3 finished items (the same rule as the core
+  build: completed, not boots, no repeats) in order (`otp_games.spike_items`), the
+  second each was bought (`spike_times`), and the game state at each (`spike_states`,
+  11 numbers per item, flattened). Games that end before item 3 keep their 1 or 2
+  items, so short games count. Null means no timeline.
+- **Windows.** For item `k`, `x_k` is the state when it was finished and `z_k` the
+  state when item `k+1` was finished, or the end of the game (result 1 or 0) if it
+  never was. `dw_k = w(z_k) − w(x_k)` is that item's window WPA. "Before 1st item" is
+  `w(x_1) − 0.5`. Per game the windows telescope: `0.5 + before + Σdw_k = result`,
+  and `Σdw_k` is exactly the build WPA.
+- **Grouping.** `otp_spike_slots()` (SQL) turns one game into one row per item,
+  keyed by the build so far (`path` = the first `k` items). `otp_spike_stats` sums
+  per champion × region × lane × path; `otp_rollup_spikes` keeps the sums for rolled
+  up games. A build's curve chains its prefixes: the 1-item window of
+  Trinity › Sterak's › Death's Dance counts every game that started with Trinity,
+  the 2-item window every game that started Trinity › Sterak's, and so on. Each
+  window therefore conditions on what had been bought when it began, not on
+  later choices.
+- **Page.** The champion page draws the curve (`app/otp/components/SpikeChart.tsx`):
+  start at 50% at 0:00, then `w̄(x_1)` at the average minute of item 1, then add each
+  window's mean `dw` in turn, ending at the average game length. It shows the top
+  three core builds that have all three windows, plus all builds together, and a
+  table of the windows with the `*` small-sample marker.
+- **Reading it.** Every window's expected `dw` is 0 for an average champion if the
+  model is calibrated (win probability is a martingale), so a positive window means
+  the champion gains more than the model expects while holding that item. A
+  calibration error therefore shows up as a bias in every window; check ECE before
+  trusting small differences.
+
 ## Backfill
 
 Games collected before WPA existed have no states. The collector's last regional
@@ -116,13 +152,17 @@ backfilled. Older games are already rolled up and their per-game data is gone.
   WPA of whatever correlates with it.
 - **Only the first core item's moment.** Build WPA measures the 3-item path from the
   moment the first core item is bought. The second and third purchases are also
-  chosen in context, which this doesn't adjust for.
+  chosen in context, which this doesn't adjust for. Item spike WPA does: each
+  window starts at its own item.
+- **Windows differ in length.** A 1-item window of 8 minutes and one of 12 aren't
+  directly comparable; the page shows when each starts.
 - **The game is not mirrored for training.** Samples are taken from blue side, and
   with no intercept the model ignores small side-dependent effects.
 
 ## Possible next steps
 
-- Per-item WPA (each core slot from its own purchase moment), like the thesis's
-  first-legendary analysis, ranked within similar states (ahead, even or behind at purchase).
+- Rank the options for each slot ("best 2nd item after Trinity Force"), from
+  `otp_spike_stats` rows with the same prefix, within similar states (ahead, even
+  or behind at purchase), like the thesis's first-legendary analysis.
 - A reliability diagram on the page, built from the held-out predictions.
 - Add Atakhan and feats once their timeline event names are confirmed.
