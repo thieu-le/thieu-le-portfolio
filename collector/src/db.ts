@@ -61,6 +61,20 @@ export async function update(table: string, filter: Record<string, string>, patc
   await check(res, `update ${table}`);
 }
 
+/** Whether a table has a column, for features whose migration may not be applied yet. */
+export async function hasColumn(table: string, column: string): Promise<boolean> {
+  const res = await send(`${base}/${table}?select=${column}&limit=1`, { headers });
+  if (res.ok) return true;
+  const text = await res.text();
+  if (text.includes('42703')) return false; // undefined_column
+  throw new Error(`Supabase column check ${table}.${column} failed: ${res.status} ${text}`);
+}
+
+/** True for a statement cancelled by the 8 s API statement timeout. */
+export function isTimeout(err: unknown): boolean {
+  return String((err as Error)?.message).includes('57014');
+}
+
 /** Select rows with a raw PostgREST query string, e.g. 'select=puuid&platform=eq.na1'. Pages through results. */
 export async function select<T>(table: string, query: string): Promise<T[]> {
   const out: T[] = [];

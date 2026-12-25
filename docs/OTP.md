@@ -13,6 +13,7 @@ built **only from Masters+ one-tricks** on **NA, EUW and KR**:
 - Champion page (`/otp/[champion]`):
   - The most-played setup: skill max order, 3-item core build, boots and runes, with alternatives.
   - **Lane matchups**, sortable by most played, hardest or easiest.
+  - **Power spikes**: WPA per finished item along the top builds, with a curve.
   - Per-opponent detail (`?vs=zed`) with that matchup's build, runes and skill order.
 - Filters live in the URL: `?region=na,euw&lane=top&vs=zed`. Leaving out `region` means all regions.
   The default lane is the champion's most-played lane.
@@ -50,7 +51,10 @@ Vercel / Next.js 16 App Router (/otp) ◀────────anon key, SELEC
   - The collector calls `otp_rollup_games_batch(cutoff, batch_size)` in a loop. Each
     call moves at most 1,000 of the oldest games (halved after a timeout, grown back after successes) past 14 days into the rollups and
     deletes them. The loop stops when a call moves fewer than the batch size.
-  - Then `otp_prune_rollup_patches(keep_patches)` drops patches older than the newest 6.
+  - Then `collector/src/prune.ts` drops patches older than the newest 6: it reads the
+    patches from `otp_rollup_champion` and, only if some are too old, deletes them a few
+    champions at a time (index lookups). The SQL `otp_prune_rollup_patches` scanned every
+    rollup table in one statement and timed out about 1 run in 10; it's now unused.
   - **Every PostgREST call must finish within 8 s** (the `authenticator` role's
     `statement_timeout`). The old one-shot `otp_rollup_games` hit that limit and is now unused.
 - Views (what the site reads) are `otp_champion_stats`, `otp_champion_one_tricks`,
@@ -206,9 +210,15 @@ mass delete.
     depth finish in a run, so it starts once collection has caught up. That's intended
     (the user asked for "backfill when we catch up").
 
+- **Item power spikes** (WPA per finished item, see [WPA.md](WPA.md)): needs the
+  migration `20261224000000_otp_item_spikes.sql`. The order doesn't matter: until it's
+  applied, the collector logs a warning and skips the `spike_*` columns, and the page
+  hides the section. Only games collected after both ship get spike data (the backfill
+  step rarely gets time).
+
 ## Ideas not yet done
 
-- Per-item WPA (each core slot from its own purchase moment), and grouping by "bought
-  ahead, even or behind" (see [WPA.md](WPA.md)).
+- Item spikes: rank the options per slot and group by "bought ahead, even or behind"
+  (see [WPA.md](WPA.md)).
 - A reliability diagram for the model on the page.
 - A production Riot key, so the collector can make many more requests.

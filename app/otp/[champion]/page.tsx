@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Footprints,
+  Activity,
   Layers,
   Swords,
   Target,
@@ -16,12 +17,18 @@ import type { LucideIcon } from "lucide-react";
 import FilterBar from "../components/FilterBar";
 import MatchupList, { type MatchupRow } from "../components/MatchupList";
 import SetupNotice from "../components/SetupNotice";
+import SpikeChart, { fmtMinute, type SpikeSeries } from "../components/SpikeChart";
 import { Diff, Rate, Wpa } from "../components/StatDisplay";
 import {
   adjustedLaneLead,
   adjustedLaneWpa,
+  getSpikes,
   getWinModel,
   laneWpa,
+  spikeCurve,
+  spikesBySlot,
+  type SpikeCurve,
+  type SpikeStat,
   MIN_WPA_GAMES,
   wpa,
   wpAtPurchase,
@@ -106,6 +113,11 @@ function WpaNote({ model }: { model: WinModel | null }) {
           position usually are. Raw win rate can&apos;t show this: an item people buy while already ahead wins a lot even if
           it isn&apos;t helping. Hover a WPA value to see the average win chance when the build was bought. Values marked *
           come from under {MIN_WPA_GAMES} games and swing a lot.
+        </p>
+        <p>
+          <strong>Power spikes</strong> split a build&apos;s WPA by item. Each item&apos;s WPA runs from the moment it is
+          finished until the next item is (or the game ends), so a build that gains while it has one item and loses after
+          its third is strongest early and falls off late. The pieces add up to the build&apos;s WPA.
         </p>
         <p>
           <strong>Lane WPA</strong> in the matchup table is the estimated win chance at 15:00 minus 50%: how far the
@@ -276,6 +288,107 @@ function RuneCard({ rows, dd, usual, nested }: { rows: RuneStat[]; dd: StaticDat
   );
 }
 
+const SPIKE_COLORS = ["#338ced", "#e76624", "#00a888"];
+const WINDOW_LABEL = ["1 item", "2 items", "3+ items"];
+
+/** Which window gains the most, in words. */
+function peakLabel(curve: SpikeCurve): string {
+  const best = curve.steps.reduce((a, b) => (b.wpa > a.wpa ? b : a));
+  const last = curve.steps[curve.steps.length - 1];
+  if (best.wpa < 1) return last.wpa <= -1 ? "No clear spike, falls off late" : "No clear spike";
+  const peak = `Strongest with ${WINDOW_LABEL[best.slot - 1]}`;
+  return best !== last && last.wpa <= -1 ? `${peak}, falls off after` : peak;
+}
+
+function SpikeCell({ wpa, games, minute, className }: { wpa: number; games: number; minute?: number; className?: string }) {
+  return (
+    <td className={className}>
+      <Wpa value={wpa} small={games < MIN_WPA_GAMES} />
+      {minute !== undefined && <span className="block text-xs text-[var(--otp-muted)]"><span className="max-sm:hidden">from </span>{fmtMinute(minute)}</span>}
+    </td>
+  );
+}
+
+function PowerSpikes({ championName, builds, spikes, dd }: {
+  championName: string;
+  builds: BuildStat[];
+  spikes: Map<string, SpikeStat>;
+  dd: StaticData;
+}) {
+  const slots = spikesBySlot(spikes);
+  const overall = spikeCurve([1, 2, 3].map((k) => slots.get(String(k))));
+  if (!overall) {
+    return <Empty>Power spikes appear once new games with item timings have been collected.</Empty>;
+  }
+  const curves = builds
+    .flatMap((b) => {
+      const curve = spikeCurve([1, 2, 3].map((k) => spikes.get(b.core_items.slice(0, k).join("-"))));
+      return curve && curve.steps.length === 3 ? [{ items: b.core_items, curve }] : [];
+    })
+    .slice(0, SPIKE_COLORS.length);
+
+  const series: SpikeSeries[] = [
+    ...curves.map((c, i) => ({
+      key: c.items.join("-"),
+      label: c.items.map(dd.itemName).join(" › "),
+      color: SPIKE_COLORS[i],
+      curve: c.curve,
+      itemName: dd.itemName,
+    })),
+    { key: "all", label: "All builds", curve: overall, itemName: dd.itemName },
+  ];
+  const rows = [
+    ...curves.map((c, i) => ({ key: c.items.join("-"), items: c.items, color: SPIKE_COLORS[i], curve: c.curve })),
+    { key: "all", items: null, color: undefined, curve: overall },
+  ];
+
+  return (
+    <div className="otp-panel otp-card space-y-4">
+      <SpikeChart series={series} />
+      <div className="overflow-x-auto rounded-lg border border-[var(--otp-line)]">
+        <table className="otp-table otp-spike-table">
+          <caption className="sr-only">WPA while {championName} one-tricks have 1, 2 and 3 finished items</caption>
+          <thead>
+            <tr>
+              <th scope="col">Build</th>
+              <th scope="col" className="max-sm:hidden">Before 1st item</th>
+              {WINDOW_LABEL.map((l) => <th key={l} scope="col">{l}</th>)}
+              <th scope="col" className="max-sm:hidden">Spike</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <th scope="row">
+                  <span className="flex items-center gap-2">
+                    <span className="otp-spike-swatch" data-ref={r.color ? undefined : ""} style={r.color ? { background: r.color } : undefined} aria-hidden />
+                    {r.items ? <ItemChain ids={r.items} dd={dd} size={24} /> : <span>All builds</span>}
+                  </span>
+                  {/* Phones drop the Spike column and show the verdict here instead. */}
+                  <span className="mt-1 block text-xs text-[var(--otp-muted)] sm:hidden">{peakLabel(r.curve)}</span>
+                </th>
+                <SpikeCell className="max-sm:hidden" wpa={r.curve.before} games={r.curve.steps[0].wpGames} />
+                {[0, 1, 2].map((i) => {
+                  const step = r.curve.steps[i];
+                  return step
+                    ? <SpikeCell key={i} wpa={step.wpa} games={step.wpGames} minute={step.minute} />
+                    : <td key={i}><Wpa value={null} /></td>;
+                })}
+                <td className="text-sm max-sm:hidden">{peakLabel(r.curve)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-[var(--otp-muted)]">
+        The line is the average win chance along each build: the model&apos;s estimate when the 1st item is finished, then
+        each item&apos;s WPA added in turn, ending at the average game length. Each item&apos;s window counts every game with
+        the same items so far, including games that ended before the next item.
+      </p>
+    </div>
+  );
+}
+
 export default async function ChampionPage({ params, searchParams }: Props) {
   if (!isConfigured()) return <SetupNotice />;
 
@@ -303,10 +416,11 @@ export default async function ChampionPage({ params, searchParams }: Props) {
   const oneTricks = summary.oneTricks.filter((o) => platforms.includes(o.platform)).reduce((n, o) => n + o.one_tricks, 0);
   const regionLabel = REGIONS.filter((r) => platforms.includes(r.platform)).map((r) => r.label).join(" · ");
 
-  const [{ builds, boots, runes, skills, players }, matchups, winModel] = await Promise.all([
+  const [{ builds, boots, runes, skills, players }, matchups, winModel, spikes] = await Promise.all([
     getChampionDetail(championId, platforms, position),
     getMatchups(championId, platforms, position),
     getWinModel(),
+    getSpikes(championId, platforms, position),
   ]);
 
   const vs = typeof query.vs === "string" ? query.vs : undefined;
@@ -377,13 +491,25 @@ export default async function ChampionPage({ params, searchParams }: Props) {
                 <p>The skill order, items and runes {champ.name} one-tricks use most in {laneLabel(position).toLowerCase()} · {regionLabel}.</p>
               </div>
             </div>
-            <div className="grid items-start gap-3 md:grid-cols-3">
+            <div className="grid items-start gap-3 lg:grid-cols-3">
               <SkillCard rows={skills} />
               <BuildCard rows={builds} dd={dd} />
               <RuneCard rows={runes} dd={dd} />
             </div>
             <WpaNote model={winModel} />
           </section>
+
+          {spikes.size > 0 && (
+            <section className="otp-section" aria-labelledby="power-spikes">
+              <div className="otp-section-heading">
+                <div>
+                  <h2 id="power-spikes" className="flex items-center gap-2"><Activity size={20} aria-hidden className="text-[var(--otp-accent)]" /> Power spikes</h2>
+                  <p>How much each item adds to the win chance while it&apos;s the newest one, for the most-played builds. Shows when {champ.name} gets strong and when they fall off.</p>
+                </div>
+              </div>
+              <PowerSpikes championName={champ.name} builds={builds} spikes={spikes} dd={dd} />
+            </section>
+          )}
 
           <section id="matchup" className="otp-section" aria-labelledby="matchup-title">
             <div className="otp-section-heading">
@@ -449,7 +575,7 @@ export default async function ChampionPage({ params, searchParams }: Props) {
                       <thead>
                         <tr>
                           <th scope="col">Player</th>
-                          <th scope="col">Rank</th>
+                          <th scope="col" className="hidden sm:table-cell">Rank</th>
                           <th scope="col">Games</th>
                           <th scope="col">Win rate</th>
                         </tr>
@@ -458,10 +584,13 @@ export default async function ChampionPage({ params, searchParams }: Props) {
                         {players.map((p) => (
                           <tr key={p.puuid}>
                             <th scope="row">
-                              <span>{p.game_name || "Unknown"}{p.game_name && p.tag_line && <span className="text-[var(--otp-muted)]">#{p.tag_line}</span>}</span>
-                              <span className="block text-xs text-[var(--otp-muted)]">{PLATFORM_LABEL[p.platform] ?? p.platform}</span>
+                              <span className="break-words">{p.game_name || "Unknown"}{p.game_name && p.tag_line && <wbr />}{p.game_name && p.tag_line && <span className="text-[var(--otp-muted)]">#{p.tag_line}</span>}</span>
+                              <span className="block text-xs text-[var(--otp-muted)]">
+                                {PLATFORM_LABEL[p.platform] ?? p.platform}
+                                <span className="capitalize sm:hidden"> · {p.tier.toLowerCase()} {p.league_points.toLocaleString()} LP</span>
+                              </span>
                             </th>
-                            <td className="capitalize whitespace-nowrap">{p.tier.toLowerCase()} {p.league_points.toLocaleString()} LP</td>
+                            <td className="hidden capitalize whitespace-nowrap sm:table-cell">{p.tier.toLowerCase()} {p.league_points.toLocaleString()} LP</td>
                             <td>{p.games.toLocaleString()}</td>
                             <td><GameRate stat={p} /></td>
                           </tr>
@@ -515,7 +644,7 @@ function MatchupPanel({
               Small sample · under {MIN_WR_GAMES} games
             </p>
           )}
-          <dl className={`grid grid-cols-2 gap-2 ${stats.wp15_games ? "min-[25rem]:grid-cols-3" : "min-[25rem]:grid-cols-4"}`}>
+          <dl className={`grid gap-2 ${stats.wp15_games ? "grid-cols-3" : "grid-cols-2 min-[25rem]:grid-cols-4"}`}>
             <Metric label="Game WR" value={<GameRate stat={stats} />} />
             <Metric label="Lane WR" value={<Rate value={laneWinRate(stats)} />} />
             {stats.wp15_games > 0 && <Metric label="Lane WPA" value={<Wpa value={laneWpa(stats)} />} />}

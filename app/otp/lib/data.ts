@@ -4,7 +4,8 @@
 // Import only from server components: the env vars aren't NEXT_PUBLIC.
 
 const REVALIDATE = 3600;
-const DDRAGON = "https://ddragon.leagueoflegends.com";
+// OTP_DDRAGON_URL points tests at a local stand-in (tests/e2e/mock-server.mjs).
+const DDRAGON = process.env.OTP_DDRAGON_URL || "https://ddragon.leagueoflegends.com";
 
 export type StatRow = { games: number; wins: number };
 /** One row per champion x region x lane. */
@@ -245,6 +246,120 @@ export function laneWpa(m: Pick<MatchupStat, "wp15_games" | "wp15_sum">): number
 export function adjustedLaneWpa(m: Pick<MatchupStat, "wp15_games" | "wp15_sum">, weight = 10): number | null {
   if (!m.wp15_games) return null;
   return (100 * (m.wp15_sum - 0.5 * m.wp15_games)) / (m.wp15_games + weight);
+}
+
+// ---- Item power spikes (docs/WPA.md) ----
+
+/**
+ * Sums for one build-so-far: `path` is the first k finished items in order.
+ * w = win probability when item k was finished; dw = win probability when the
+ * next item was finished (or the result) minus w.
+ */
+export type SpikeStat = StatRow & {
+  path: number[];
+  wp_games: number;
+  wp_sum: number;
+  dw_sum: number;
+  sec_sum: number;
+  dur_sum: number;
+};
+
+export type SpikeStep = {
+  /** 1, 2 or 3: how many items are finished. */
+  slot: number;
+  item: number;
+  games: number;
+  wpGames: number;
+  /** Average minute the item was finished. */
+  minute: number;
+  /** Average win chance when it was finished, in percent. */
+  winChance: number;
+  /** WPA while this is the newest item, in points: until the next item, or the end. */
+  wpa: number;
+};
+
+export type SpikeCurve = {
+  /** Win chance at the 1st item minus 50%: how the game went before any item. */
+  before: number;
+  steps: SpikeStep[];
+  /** Average game length of games that reached the last step, in minutes. */
+  endMinute: number;
+  /** Points for a chart: [minute, cumulative win chance in percent], from 0:00 to the end. */
+  points: [number, number][];
+};
+
+const SPIKE_SUMMED = ["games", "wins", "wp_games", "wp_sum", "dw_sum", "sec_sum", "dur_sum"] as const;
+
+function addSpike(into: SpikeStat, r: SpikeStat) {
+  for (const f of SPIKE_SUMMED) into[f] = Number(into[f]) + Number(r[f]);
+}
+
+/**
+ * Every build-so-far for one champion and lane, summed across regions, keyed by
+ * path. Empty until 20261224000000_otp_item_spikes.sql is applied (the view 404s).
+ */
+export async function getSpikes(championId: number, platforms: string[], position: string): Promise<Map<string, SpikeStat>> {
+  const rows = await viewAll<SpikeStat>(
+    "otp_spike_stats",
+    `select=path,games,wins,wp_games,wp_sum,dw_sum,sec_sum,dur_sum&${scope(championId, platforms, position)}&order=path,platform`,
+  ).catch((err: Error) => {
+    if (err.message.startsWith("Supabase otp_spike_stats 404")) return [];
+    throw err;
+  });
+  const byPath = new Map<string, SpikeStat>();
+  for (const r of rows) {
+    const k = r.path.join("-");
+    const seen = byPath.get(k);
+    if (seen) addSpike(seen, r);
+    else byPath.set(k, { ...r, sec_sum: Number(r.sec_sum), dur_sum: Number(r.dur_sum) });
+  }
+  return byPath;
+}
+
+/** All builds together, one row per slot, keyed "1", "2", "3". */
+export function spikesBySlot(byPath: Map<string, SpikeStat>): Map<string, SpikeStat> {
+  const out = new Map<string, SpikeStat>();
+  for (const r of byPath.values()) {
+    const k = String(r.path.length);
+    const seen = out.get(k);
+    if (seen) addSpike(seen, r);
+    else out.set(k, { ...r });
+  }
+  return out;
+}
+
+/**
+ * The spike curve along one build: each step is the build so far (`path`
+ * prefixes), so the 1-item window counts every game whose first item matched,
+ * however it continued. Null until the first step has win probabilities.
+ */
+export function spikeCurve(rows: (SpikeStat | undefined)[]): SpikeCurve | null {
+  const steps: SpikeStep[] = [];
+  let end: SpikeStat | undefined;
+  for (const [i, r] of rows.entries()) {
+    if (!r?.wp_games) break;
+    steps.push({
+      slot: i + 1,
+      item: r.path[r.path.length - 1],
+      games: r.games,
+      wpGames: r.wp_games,
+      minute: r.sec_sum / r.games / 60,
+      winChance: (100 * r.wp_sum) / r.wp_games,
+      wpa: (100 * r.dw_sum) / r.wp_games,
+    });
+    end = r;
+  }
+  if (!steps.length || !end) return null;
+
+  const points: [number, number][] = [[0, 50]];
+  let y = steps[0].winChance;
+  for (const s of steps) {
+    points.push([s.minute, y]);
+    y += s.wpa;
+  }
+  const endMinute = Math.max(end.dur_sum / end.games / 60, steps[steps.length - 1].minute + 1);
+  points.push([endMinute, y]);
+  return { before: steps[0].winChance - 50, steps, endMinute, points };
 }
 
 export type WinModel = { trained_at: string; samples: number; accuracy: number | null; ece: number | null };

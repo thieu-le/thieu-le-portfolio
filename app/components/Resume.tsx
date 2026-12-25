@@ -38,7 +38,7 @@ export function Resume() {
           >
             {/* PDF Viewer */}
             <motion.div
-              className="w-full max-w-4xl bg-card rounded-xl shadow-2xl border border-border overflow-hidden"
+              className="hidden md:block w-full max-w-4xl bg-card rounded-xl shadow-2xl border border-border overflow-hidden"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={isInView ? { opacity: 1, scale: 1 } : {}}
               transition={{ duration: 0.6, delay: 0.3 }}
@@ -50,6 +50,21 @@ export function Resume() {
                 title="Resume PDF Viewer"
               />
             </motion.div>
+
+            {/* Phones can't show a PDF inside an iframe (Android shows a blank box), so link to it instead. */}
+            <a
+              href="/resume.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="resume-mobile-link"
+              className="md:hidden w-full flex items-center gap-4 bg-card rounded-xl border border-border p-5 hover:border-red-500/50 transition-colors"
+            >
+              <FileText size={32} className="text-red-500 shrink-0" aria-hidden />
+              <span>
+                <span className="block text-lg">View my resume</span>
+                <span className="block text-sm text-muted-foreground">Opens the PDF in a new tab</span>
+              </span>
+            </a>
 
             {/* Download Button */}
             <motion.button
@@ -67,7 +82,7 @@ export function Resume() {
 
             {/* Alternative View Option */}
             <motion.div
-              className="text-center"
+              className="hidden md:block text-center"
               initial={{ opacity: 0 }}
               animate={isInView ? { opacity: 1 } : {}}
               transition={{ duration: 0.6, delay: 0.5 }}

@@ -275,7 +275,9 @@
   gap: .65rem;
   line-height: 1.2;
   font-weight: 625;
-  overflow-wrap: anywhere;
+  /* Wrap long names between words only; "anywhere" let narrow tables split
+     "Ezreal" into "Ezre/al" on phones. */
+  overflow-wrap: break-word;
 }
 
 .otp-row-link::after { position: absolute; inset: 0; content: ""; }
@@ -503,14 +505,56 @@
   .otp-directory .otp-row-arrow { display: none; }
   .otp-directory .otp-portrait { width: 1.9rem; height: 1.9rem; }
   .otp-directory .otp-row-link { gap: .4rem; }
+
+  /* Matchup table on phones: two-line headers and smaller portraits leave
+     room for full opponent names next to four stat columns. */
+  .otp-matchup-table { font-size: .8rem; }
+  .otp-matchup-table thead th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
+  .otp-matchup-table .otp-portrait { width: 1.5rem; height: 1.5rem; }
+  .otp-matchup-table .otp-row-link { gap: .4rem; }
 }
 
 @media (max-width: 25rem) {
   .otp-wrap { width: calc(100% - 1.5rem); }
+  .otp-matchup-table :is(th, td) { padding-inline: .3rem; }
+  .otp-matchup-table :is(th, td):first-child { padding-left: .6rem; }
   .otp-directory thead th, .otp-directory td { font-size: .7rem; }
   .otp-directory .otp-sort svg:not(.lucide-arrow-down) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html:has(.otp) { scroll-behavior: auto; }
+}
+
+/* Item power spikes */
+.otp-spike-chart > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.otp-spike-grid { stroke: var(--otp-line); stroke-width: 1; }
+.otp-spike-even { stroke: var(--otp-muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.otp-spike-tick { fill: var(--otp-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.otp-spike-ref { color: var(--otp-muted); }
+.otp-spike-dot { stroke: var(--otp-panel); stroke-width: 2; }
+.otp-spike-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  margin-top: .5rem;
+  color: var(--otp-muted);
+  font-size: .78rem;
+}
+.otp-spike-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.otp-spike-swatch { flex: none; width: .65rem; height: .65rem; border-radius: 999px; }
+.otp-spike-swatch[data-ref] { border: 2px dashed var(--otp-muted); }
+.otp-spike-table td { white-space: nowrap; }
+.otp-spike-table td:last-child { white-space: normal; }
+.otp-spike-table th > span > div { flex-wrap: nowrap; }
+@media (max-width: 40rem) {
+  .otp-spike-table :is(th, td) { padding-inline: .3rem; }
+  .otp-spike-table :is(th, td):first-child { padding-left: .6rem; }
+  .otp-spike-table :is(th, td):last-child, .otp-spike-table td:nth-last-child(2) { padding-right: .6rem; }
+  .otp-spike-table { font-size: .8rem; }
+  .otp-spike-table th > span > div > span > svg { display: none; }
+  .otp-spike-table th .otp-item { width: 1.25rem; height: 1.25rem; }
+  .otp-spike-tick { font-size: 20px; }
+  .otp-spike-dot { r: 8px; stroke-width: 3; }
+  .otp-spike-grid, .otp-spike-even { vector-effect: non-scaling-stroke; }
 }
