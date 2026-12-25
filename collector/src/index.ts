@@ -22,7 +22,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config, type Platform } from './config.ts';
 import { CoverageQueue } from './coverage.ts';
-import { rpc, select, update, upsert } from './db.ts';
+import { isTimeout, rpc, select, update, upsert } from './db.ts';
+import { pruneRollups } from './prune.ts';
 import { teamsOf, teamState, trainingSample, type Sample } from './winprob.ts';
 import { trainWinModel } from './train.ts';
 import { loadItemCatalog, type ItemCatalog } from './dataDragon.ts';
@@ -469,7 +470,7 @@ async function main(): Promise<void> {
     try {
       moved = await rpc<number>('otp_rollup_games_batch', { cutoff, batch_size: batch });
     } catch (err) {
-      if (!String((err as Error).message).includes('57014') || batch <= 100) throw err;
+      if (!isTimeout(err) || batch <= 100) throw err;
       batch = Math.max(100, Math.floor(batch / 2));
       log.warn(`Rollup batch timed out; retrying with ${batch} games`);
       continue;
@@ -479,8 +480,8 @@ async function main(): Promise<void> {
     batch = Math.min(config.rollupBatch, Math.ceil(batch * 1.25));
   }
   if (Date.now() >= rollupDeadline) log.warn(`Rollup stopped after ${config.rollupMaxMinutes} min; the rest waits for the next run`);
-  await rpc('otp_prune_rollup_patches', { keep_patches: config.keepPatches });
   log.info(`Rolled up ${rolled} games older than ${config.rawDays} days`);
+  await pruneRollups(Date.now() + config.rollupMaxMinutes * 60_000);
   const pruned = await rpc<number>('otp_prune_wp_samples', { keep: config.wpSampleCap });
   if (pruned) log.info(`Pruned ${pruned} old win probability samples`);
 

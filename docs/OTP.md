@@ -50,7 +50,10 @@ Vercel / Next.js 16 App Router (/otp) ◀────────anon key, SELEC
   - The collector calls `otp_rollup_games_batch(cutoff, batch_size)` in a loop. Each
     call moves at most 1,000 of the oldest games (halved after a timeout, grown back after successes) past 14 days into the rollups and
     deletes them. The loop stops when a call moves fewer than the batch size.
-  - Then `otp_prune_rollup_patches(keep_patches)` drops patches older than the newest 6.
+  - Then `collector/src/prune.ts` drops patches older than the newest 6: it reads the
+    patches from `otp_rollup_champion` and, only if some are too old, deletes them a few
+    champions at a time (index lookups). The SQL `otp_prune_rollup_patches` scanned every
+    rollup table in one statement and timed out about 1 run in 10; it's now unused.
   - **Every PostgREST call must finish within 8 s** (the `authenticator` role's
     `statement_timeout`). The old one-shot `otp_rollup_games` hit that limit and is now unused.
 - Views (what the site reads) are `otp_champion_stats`, `otp_champion_one_tricks`,
