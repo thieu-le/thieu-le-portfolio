@@ -95,7 +95,7 @@ export default function MatchupList({
       </div>
 
       <div className="max-h-[32rem] overflow-auto" role="region" aria-label="Opponent statistics" tabIndex={0}>
-        <table className="otp-table">
+        <table className="otp-table otp-matchup-table">
           <thead className="sticky top-0 z-10">
             <tr>
               <th scope="col">Opponent</th>

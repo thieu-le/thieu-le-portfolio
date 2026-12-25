@@ -22,4 +22,7 @@ touching it, read:
   first (the user's explicit preference). Apply a migration before pushing code that
   needs it. Every PostgREST call must finish within 8 s (details in docs/OTP.md).
 - Checks: `npm run otp:typecheck && npx tsc --noEmit -p . && npx eslint app/otp collector`.
+- UI changes: `npm run test:ui` runs the Playwright mobile regression tests (375, 390, 768px)
+  against a local Supabase/Data Dragon stand-in (`tests/e2e/mock-server.mjs`); CI runs them on PRs.
+  Add a test for each UI bug you fix.
 - Keep docs/OTP.md "Status" and docs/WPA.md current when you change the system.

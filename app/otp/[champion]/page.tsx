@@ -377,7 +377,7 @@ export default async function ChampionPage({ params, searchParams }: Props) {
                 <p>The skill order, items and runes {champ.name} one-tricks use most in {laneLabel(position).toLowerCase()} · {regionLabel}.</p>
               </div>
             </div>
-            <div className="grid items-start gap-3 md:grid-cols-3">
+            <div className="grid items-start gap-3 lg:grid-cols-3">
               <SkillCard rows={skills} />
               <BuildCard rows={builds} dd={dd} />
               <RuneCard rows={runes} dd={dd} />
@@ -449,7 +449,7 @@ export default async function ChampionPage({ params, searchParams }: Props) {
                       <thead>
                         <tr>
                           <th scope="col">Player</th>
-                          <th scope="col">Rank</th>
+                          <th scope="col" className="hidden sm:table-cell">Rank</th>
                           <th scope="col">Games</th>
                           <th scope="col">Win rate</th>
                         </tr>
@@ -458,10 +458,13 @@ export default async function ChampionPage({ params, searchParams }: Props) {
                         {players.map((p) => (
                           <tr key={p.puuid}>
                             <th scope="row">
-                              <span>{p.game_name || "Unknown"}{p.game_name && p.tag_line && <span className="text-[var(--otp-muted)]">#{p.tag_line}</span>}</span>
-                              <span className="block text-xs text-[var(--otp-muted)]">{PLATFORM_LABEL[p.platform] ?? p.platform}</span>
+                              <span className="break-words">{p.game_name || "Unknown"}{p.game_name && p.tag_line && <wbr />}{p.game_name && p.tag_line && <span className="text-[var(--otp-muted)]">#{p.tag_line}</span>}</span>
+                              <span className="block text-xs text-[var(--otp-muted)]">
+                                {PLATFORM_LABEL[p.platform] ?? p.platform}
+                                <span className="capitalize sm:hidden"> · {p.tier.toLowerCase()} {p.league_points.toLocaleString()} LP</span>
+                              </span>
                             </th>
-                            <td className="capitalize whitespace-nowrap">{p.tier.toLowerCase()} {p.league_points.toLocaleString()} LP</td>
+                            <td className="hidden capitalize whitespace-nowrap sm:table-cell">{p.tier.toLowerCase()} {p.league_points.toLocaleString()} LP</td>
                             <td>{p.games.toLocaleString()}</td>
                             <td><GameRate stat={p} /></td>
                           </tr>
@@ -515,7 +518,7 @@ function MatchupPanel({
               Small sample · under {MIN_WR_GAMES} games
             </p>
           )}
-          <dl className={`grid grid-cols-2 gap-2 ${stats.wp15_games ? "min-[25rem]:grid-cols-3" : "min-[25rem]:grid-cols-4"}`}>
+          <dl className={`grid gap-2 ${stats.wp15_games ? "grid-cols-3" : "grid-cols-2 min-[25rem]:grid-cols-4"}`}>
             <Metric label="Game WR" value={<GameRate stat={stats} />} />
             <Metric label="Lane WR" value={<Rate value={laneWinRate(stats)} />} />
             {stats.wp15_games > 0 && <Metric label="Lane WPA" value={<Wpa value={laneWpa(stats)} />} />}
